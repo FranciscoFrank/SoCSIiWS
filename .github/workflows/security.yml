@@ -1,0 +1,45 @@
+# Lab 10: one pipeline with four checks in warning mode:
+# findings show up in the logs but do not block merging.
+name: security
+
+on: [push, pull_request, workflow_dispatch]
+
+jobs:
+  scan:
+    runs-on: ubuntu-latest
+    continue-on-error: true            # warning mode for the whole job
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }       # full history, needed by gitleaks
+
+      - name: SAST · semgrep
+        continue-on-error: true        # a finding does not stop the next steps
+        run: pipx run semgrep scan --config auto --error .
+
+      - name: SCA · pip-audit
+        continue-on-error: true
+        run: pipx run pip-audit -r requirements.txt
+
+      - name: Secrets · gitleaks (full history)
+        continue-on-error: true
+        run: docker run --rm -v "${{ github.workspace }}:/repo" zricethezav/gitleaks:latest git /repo --verbose
+
+      - name: Start the app for DAST
+        run: |
+          pip install -r requirements.txt
+          nohup python sessions_app.py --mode host --port 5000 > app.log 2>&1 &
+          sleep 3 && curl -sI http://127.0.0.1:5000/ | head -1
+
+      - name: DAST · ZAP baseline
+        continue-on-error: true
+        run: |
+          chmod a+rw "${{ github.workspace }}"
+          docker run --rm --network host -v "${{ github.workspace }}:/zap/wrk:rw" \
+            ghcr.io/zaproxy/zaproxy:stable zap-baseline.py -t http://127.0.0.1:5000 -r zap.html -I
+
+      - name: Upload ZAP report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: zap-report
+          path: zap.html
