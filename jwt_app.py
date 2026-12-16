@@ -10,6 +10,8 @@ Any of them issues a token:
 """
 import argparse
 import datetime as dt
+import os
+import secrets
 
 import jwt
 from flask import Flask, abort, jsonify, request
@@ -19,7 +21,7 @@ ap.add_argument("mode", choices=["naive", "strict", "fixed"])
 ap.add_argument("--port", type=int, default=5001)
 ARGS = ap.parse_args()
 
-KEY = "lab7-demo-secret-ONLY-for-localhost-0123456789"  # training key of the stand (HS256)
+KEY = os.environ.get("LAB7_JWT_KEY") or secrets.token_hex(32)  # key comes from the environment, not from source code
 ISS, AUD = "lab7", "students"
 
 app = Flask(__name__)
