@@ -1,0 +1,7 @@
+.venv/
+__pycache__/
+instance/
+*.pyc
+.tokens
+zap.html
+zap.json
